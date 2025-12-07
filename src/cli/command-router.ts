@@ -19,7 +19,7 @@ export class CommandRouter {
     await this.loadCommands();
 
     if (!this.commandExists(commandName)) {
-      throw this.errorFactory.throw(UnknownCommandError, { metadata: { commandName } });
+      throw new UnknownCommandError({ metadata: { commandName } });
     }
 
     const command = container.get(commandName) as BaseCommand;

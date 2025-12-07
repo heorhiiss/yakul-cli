@@ -13,12 +13,12 @@ abstract class CustomError extends Error {
   metadata: Record<string, string> | null = null;
 
   constructor(metadata?: ErrorMetadata) {
-    const translatedMessage = container.get(Translator).translate(metadata.message as TranslationKey);
+    const translatedMessage = container.get(Translator).translate(metadata?.message as TranslationKey);
 
     super(translatedMessage);
 
-    this.metadata = metadata.metadata || null;
-    this.originial = metadata.originial || null;
+    this.metadata = metadata?.metadata || null;
+    this.originial = metadata?.originial || null;
   }
 }
 
