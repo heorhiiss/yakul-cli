@@ -1,6 +1,7 @@
-import axiosModule from "axios";
+import axios, { AxiosRequestConfig } from "axios";
+import { retryWrapper } from "../../utils/retry-wrapper";
 
-export const headersToBypassAniwatchProtection = {
+const headersToBypassAniwatchProtection = {
   "sec-ch-ua-platform": '"Windows"',
   referer: "https://megacloud.blog/",
   "accept-language": "en-US,en;q=0.9",
@@ -10,7 +11,15 @@ export const headersToBypassAniwatchProtection = {
   "sec-ch-ua-mobile": "?0",
 };
 
-export const axios = axiosModule.create({
+const axiosInstance = axios.create({
   timeout: 10000,
   headers: headersToBypassAniwatchProtection,
 });
+
+export abstract class BaseFetcher {
+  static axios = axiosInstance;
+
+  static get(url: string, options: AxiosRequestConfig) {
+    return retryWrapper(() => BaseFetcher.axios.get(url, options));
+  }
+}

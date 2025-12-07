@@ -1,16 +1,19 @@
-const RETRIES_LIMIT = 100;
+import { Config } from "../core/config";
+
+const RETRIES_LIMIT = Config.retriesLimit;
 
 export const retryWrapper = async <T>(fn: () => Promise<T>): Promise<T> => {
-  let retires = 0;
+  let retries = 0;
+  let lastError: any;
 
-  while (retires < RETRIES_LIMIT) {
+  while (retries < RETRIES_LIMIT) {
     try {
       return await fn();
     } catch (e) {
-      console.log(e);
-      retires++;
+      lastError = e;
+      retries++;
     }
   }
 
-  throw new Error("Maximum number of retries was reached");
+  throw lastError;
 };

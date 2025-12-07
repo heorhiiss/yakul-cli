@@ -1,12 +1,6 @@
-import { EpisodeDownloader } from "./downloaders/episode-downloader";
+import "reflect-metadata";
+import { Bootstrap } from "./bootstrap";
 
-console.log(process.argv);
+const args = process.argv.slice(2);
 
-new EpisodeDownloader("the-light-of-a-firefly-forest-140", "68501", "./downloads").download();
-
-// [
-//   'C:\\Program Files\\nodejs\\node.exe',
-//   'D:\\projects\\yakul-cli\\dist\\index.js',
-//   'summer-ghost-17477',
-//   './downloads'
-// ]
+Bootstrap.initialize(...args);
