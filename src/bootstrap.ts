@@ -1,19 +1,22 @@
-import { CommandRouter } from "./cli/command-router";
+import { CommandRouter } from "./core/command-router/command-router";
 import { container } from "./container";
-import { GlobalErrorHandler } from "./services/global-error-handler";
-import { Translator } from "./services/translator/translator";
+import { GlobalErrorHandler } from "./core/global-error-handler/global-error-handler";
+import { ShutdownManager } from "./core/shutdown-manager/shutdown-manager";
 
 export class Bootstrap {
-  static initialize(...args: string[]): void {
-    const globalErrorHandler = container.get(GlobalErrorHandler);
+  static async initialize(...args: string[]): Promise<void> {
+    const shutdownManager = container.get(ShutdownManager);
+    const commandRouter = container.get(CommandRouter);
 
-    globalErrorHandler.wrap(async () => {
-      const commandName = args[0];
-      const commandArguments = args.slice(1);
-
-      const commandRouter = container.get(CommandRouter);
+    const exitCode = await GlobalErrorHandler.wrap(async () => {
+      // For now there is only one command, despite at the beginning I planned to have multiple commands.
+      // So for now we will hardcode the command name as "download", without getting rid of commands logic.
+      const commandName = "download";
+      const commandArguments = args;
 
       await commandRouter.execute(commandName, commandArguments);
     });
+
+    await shutdownManager.shutdown(exitCode).catch(() => {});
   }
 }

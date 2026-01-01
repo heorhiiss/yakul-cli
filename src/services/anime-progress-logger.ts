@@ -1,14 +1,11 @@
-import { injectable } from "inversify";
 import { container } from "../container";
-import { ProgressLogger } from "./progress-logger";
 
 interface LogInfo {
-  episodesCount: number;
   format: string;
   animeName: string;
+  episodesCount: number;
 }
 
-@injectable()
 export class AnimeProgressLogger {
   constructor(private readonly logInfo: LogInfo) {}
 
@@ -37,7 +34,6 @@ export class AnimeProgressLogger {
   }
 }
 
-@injectable()
 export class AnimeProgressLoggerFactory {
   create(logInfo: LogInfo) {
     return new AnimeProgressLogger(logInfo);

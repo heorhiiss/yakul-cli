@@ -2,12 +2,13 @@ import path from "path";
 import fs from "fs-extra";
 import ffmpeg from "fluent-ffmpeg";
 import { Parser } from "m3u8-parser";
-import { retryWrapper } from "../../utils/retry-wrapper";
-import os from "os";
-import { BaseDownloader } from "../../core/base-classes/base-downloader";
-import { PlaylistFetcher } from "../fetchers/playlist-fetcher";
+import { retryWrapper } from "../../shared/utils/retry-wrapper";
+import { PlaylistQuery } from "../../shared/queries/playlist-query/playlist-query";
 import { container } from "../../container";
-import { VideoDownloadError } from "../../errors/custom-errors";
+import { inject } from "inversify";
+import { Config } from "../../config";
+import { VideoDownloadError } from "./video-downloader.errors";
+import { CleanupService } from "../cleanup-service/cleanup-service";
 
 interface VideoDownloaderOptions {
   playlistFileUrl: string;
@@ -15,104 +16,178 @@ interface VideoDownloaderOptions {
   onProgress: (progress: number) => void;
 }
 
-const tempWinDir = os.tmpdir();
+class Ffmpeg {
+  static mux(options: { copyAudio: boolean; inputPath: string; outputPath: string }): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const command = ffmpeg(options.inputPath).inputOptions(["-fflags", "+genpts"]);
 
-export class VideoDownloader extends BaseDownloader {
-  constructor() {
-    super();
+      command.outputOptions(["-c:v", "copy"]);
+
+      if (options.copyAudio) {
+        command.outputOptions(["-c:a", "copy", "-bsf:a", "aac_adtstoasc"]);
+      } else {
+        command.outputOptions(["-c:a", "aac", "-b:a", "128k"]);
+      }
+
+      command
+        .outputOptions(["-movflags", "faststart", "-avoid_negative_ts", "make_zero"])
+        .on("end", () => resolve())
+        .on("error", (err: Error) => reject(err))
+        .save(options.outputPath);
+    });
   }
 
+  static probe(filePath: string) {
+    return new Promise<ffmpeg.FfprobeData>((resolve, reject) => {
+      ffmpeg.ffprobe(filePath, (err, metadata) => {
+        if (err) {
+          return reject(err);
+        }
+
+        resolve(metadata);
+      });
+    });
+  }
+}
+
+export class VideoDownloader {
+  progress: number = 0;
+
+  constructor(@inject(Config) private config: Config, @inject(CleanupService) private cleanupService: CleanupService) {}
+
   async download(options: VideoDownloaderOptions) {
+    const tempDir = path.join(this.config.tempSegmentsDir, btoa(options.outputPath));
+    const fullTsPath = path.join(tempDir, "full.ts");
+
     try {
-      const playlistContent = await PlaylistFetcher.fetch({ url: options.playlistFileUrl });
+      const playlistContent = await PlaylistQuery.fetch({ url: options.playlistFileUrl });
       const parser = new Parser();
 
       parser.push(playlistContent);
       parser.end();
 
-      const segments = parser.manifest.segments || [];
-
-      const tempDir = path.join(tempWinDir, "yakul-cli", "temp_segments", btoa(options.outputPath));
+      const segments = parser.manifest.segments ?? [];
 
       await fs.ensureDir(tempDir);
 
-      const tsFiles: string[] = [];
+      const tsFiles = await this.downloadSegments({
+        segments,
+        tempDir,
+        playlistUrl: options.playlistFileUrl,
+        onProgress: options.onProgress,
+      });
 
-      for (let i = 0; i < segments.length; i++) {
-        const segUri = new URL(segments[i].uri, options.playlistFileUrl).href;
-        const buf = await this.fetchSegment(segUri);
+      await this.concatTsFiles(tsFiles, fullTsPath);
 
-        const syncOffset = this.findTsSyncOffset(buf);
-        const cleanBuf = syncOffset > 0 ? buf.slice(syncOffset) : buf;
+      await this.muxVideo(fullTsPath, options.outputPath);
 
-        const tsPath = path.join(tempDir, `segment_${i}.ts`);
-        await fs.writeFile(tsPath, cleanBuf);
-        tsFiles.push(tsPath);
-
-        const calculatedProgress = Math.round(((i + 1) / segments.length) * 100);
-
-        if (calculatedProgress !== this.progress) {
-          options.onProgress(calculatedProgress);
-          this.progress = calculatedProgress;
-        }
-      }
-
-      const fullTsPath = path.join(tempDir, "full.ts");
-
-      await fs.writeFile(fullTsPath, Buffer.alloc(0));
-
-      for (const ts of tsFiles) {
-        const chunk = await fs.readFile(ts);
-        await fs.appendFile(fullTsPath, chunk);
-      }
-
-      const runFfmpeg = (input: string, opts: { copyAudio: boolean; reencodeVideo?: boolean }) =>
-        new Promise<void>((resolve, reject) => {
-          const command = ffmpeg(input).inputOptions(["-fflags", "+genpts"]);
-          if (opts.reencodeVideo) {
-            command.outputOptions(["-c:v", "libx264", "-preset", "fast", "-crf", "23", "-r", "30"]);
-          } else {
-            command.outputOptions(["-c:v", "copy"]);
-          }
-
-          if (opts.copyAudio) {
-            command.outputOptions(["-c:a", "copy", "-bsf:a", "aac_adtstoasc"]);
-          } else {
-            command.outputOptions(["-c:a", "aac", "-b:a", "128k"]);
-          }
-
-          command
-            .outputOptions(["-movflags", "faststart", "-avoid_negative_ts", "make_zero"])
-            .on("end", () => resolve())
-            .on("error", (err: Error) => reject(err))
-            .save(options.outputPath);
-        });
-
-      try {
-        await runFfmpeg(fullTsPath, { copyAudio: true, reencodeVideo: false });
-      } catch (err1) {
-        try {
-          await runFfmpeg(fullTsPath, { copyAudio: false, reencodeVideo: false });
-        } catch (err2) {
-          await runFfmpeg(fullTsPath, { copyAudio: false, reencodeVideo: true });
-        }
-      }
-
-      try {
-        for (const f of tsFiles) fs.unlinkSync(f);
-        fs.unlinkSync(fullTsPath);
-        await fs.rmdir(tempDir);
-      } catch (e) {}
+      await this.confirmDownload(options.outputPath);
     } catch (e) {
-      throw new VideoDownloadError();
+      throw new VideoDownloadError({ original: e });
+    } finally {
+      await this.cleanupService.cleanupDirectory(tempDir);
+    }
+  }
+
+  private async muxVideo(inputPath: string, outputPath: string): Promise<void> {
+    try {
+      await Ffmpeg.mux({ copyAudio: true, inputPath, outputPath });
+    } catch {
+      await Ffmpeg.mux({ copyAudio: false, inputPath, outputPath });
+    }
+  }
+
+  private async downloadSegments({
+    segments,
+    playlistUrl,
+    tempDir,
+    onProgress,
+  }: {
+    segments: { uri: string }[];
+    playlistUrl: string;
+    tempDir: string;
+    onProgress: (progress: number) => void;
+  }): Promise<string[]> {
+    const tsFiles: string[] = [];
+
+    for (let i = 0; i < segments.length; i++) {
+      const segUri = new URL(segments[i].uri, playlistUrl).href;
+      const buf = await this.fetchSegment(segUri);
+
+      const syncOffset = this.findTsSyncOffset(buf);
+      const cleanBuf = syncOffset > 0 ? buf.slice(syncOffset) : buf;
+
+      const tsPath = path.join(tempDir, `segment_${i}.ts`);
+      await fs.writeFile(tsPath, cleanBuf);
+
+      tsFiles.push(tsPath);
+
+      const progress = Math.round(((i + 1) / segments.length) * 100);
+      if (progress !== this.progress) {
+        onProgress(progress);
+        this.progress = progress;
+      }
+    }
+
+    if (tsFiles.length !== segments.length) {
+      throw new Error("Not all segments were downloaded");
+    }
+
+    return tsFiles;
+  }
+
+  private async concatTsFiles(tsFiles: string[], outputPath: string): Promise<void> {
+    await fs.writeFile(outputPath, Buffer.alloc(0));
+
+    for (const ts of tsFiles) {
+      const chunk = await fs.readFile(ts);
+      await fs.appendFile(outputPath, chunk);
+    }
+
+    const { size } = await fs.stat(outputPath);
+    if (size === 0) {
+      throw new Error("Concatenated TS file is empty");
     }
   }
 
   private async fetchSegment(url: string) {
     return retryWrapper(async () => {
-      const response = await PlaylistFetcher.fetch({ url, returnBuffer: true });
+      const response = await PlaylistQuery.fetch({ url, returnBuffer: true });
       return Buffer.from(response);
     });
+  }
+
+  private async confirmDownload(outputPath: string): Promise<void> {
+    await this.fileCheck(outputPath);
+    await this.durationCheck(outputPath);
+  }
+
+  private async fileCheck(outputPath: string): Promise<void> {
+    const exists = await fs.pathExists(outputPath);
+
+    if (!exists) {
+      throw new Error("Output file was not created");
+    }
+
+    const { size } = await fs.stat(outputPath);
+
+    if (size === 0) {
+      throw new Error("Output file is empty");
+    }
+
+    if (size < 1024 * 500) {
+      throw new Error("Output file is too small to be valid");
+    }
+  }
+
+  private async durationCheck(filePath: string): Promise<void> {
+    const metadata = await Ffmpeg.probe(filePath);
+
+    const duration = metadata.format?.duration ?? 0;
+
+    if (duration < 20) {
+      throw new Error("Video duration too short");
+    }
   }
 
   private findTsSyncOffset(buf: Buffer): number {

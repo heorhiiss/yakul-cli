@@ -1,4 +1,3 @@
-import { injectable } from "inversify";
 import { container } from "../container";
 import { ProgressLogger } from "./progress-logger";
 import cliProgress from "cli-progress";
@@ -22,7 +21,6 @@ const format = (title: string) => {
   };
 };
 
-@injectable()
 export class EpisodeProgressLogger extends ProgressLogger {
   private progressBar = new cliProgress.SingleBar({}, cliProgress.Presets.shades_classic);
   private startTime: number | null = null;
@@ -55,7 +53,6 @@ export class EpisodeProgressLogger extends ProgressLogger {
   }
 }
 
-@injectable()
 export class EpisodeProgressLoggerFactory {
   create(title: string) {
     return new EpisodeProgressLogger(title);

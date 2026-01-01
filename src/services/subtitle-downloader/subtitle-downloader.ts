@@ -1,28 +1,23 @@
 import path from "path";
 import fs from "fs-extra";
 import { franc } from "franc";
-import { BaseDownloader } from "../../core/base-classes/base-downloader";
-import { SubtitlesFetcher } from "../fetchers/subtitles-fetcher";
+import { SubtitlesQuery } from "../../shared/queries/subtitles-query/subtitles-query";
 import { container } from "../../container";
-import { SubtitleDownloadError } from "../../errors/custom-errors";
+import { SubtitleDownloadError } from "./subtitle-downloader.errors";
 
 interface SubtitleDownloaderOptions {
-  urls: string[];
   folderPath: string;
   title: string;
+  urls: string[];
 }
 
-export class SubtitleDownloader extends BaseDownloader {
-  constructor() {
-    super();
-  }
-
+export class SubtitleDownloader {
   async download(options: SubtitleDownloaderOptions) {
     try {
       await fs.ensureDir(options.folderPath);
 
       for (const url of options.urls) {
-        const subtitles = await SubtitlesFetcher.fetch({ url });
+        const subtitles = await SubtitlesQuery.fetch({ url });
         const lang = franc(subtitles);
         const filePath = path.join(options.folderPath, `${options.title}.${lang}.vtt`);
         await fs.writeFile(filePath, subtitles);

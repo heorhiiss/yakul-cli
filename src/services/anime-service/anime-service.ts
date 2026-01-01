@@ -1,15 +1,14 @@
 import "reflect-metadata";
 
-import { inject, injectable } from "inversify";
 import path from "path";
+import { inject, injectable } from "inversify";
 import { container } from "../../container";
-import { AniwatchScraper } from "../scrapers/aniwatch-scraper";
+import { AniwatchScraper } from "../../scrapers/aniwatch-scraper/aniwatch-scraper";
 import { EpisodeService } from "../episode-service/episode-service";
-import { formatEpisodeNumber } from "../../utils/format-episode-number";
-import { EpisodeData } from "../../core/types";
+import { formatEpisodeNumber } from "../../shared/utils/format-episode-number";
+import { EpisodeData } from "../../shared/types";
 import { AnimeProgressLoggerFactory } from "../anime-progress-logger";
 
-@injectable()
 export class AnimeService {
   constructor(
     @inject(AniwatchScraper) private aniwatchScraper: AniwatchScraper,
@@ -20,15 +19,15 @@ export class AnimeService {
   async download(animeId: string, downloadPath: string): Promise<void> {
     const basePath = path.resolve(downloadPath);
 
-    await this.aniwatchScraper.openAnimePage(animeId);
+    await this.aniwatchScraper.navigateToAnime(animeId);
 
-    const format = await this.aniwatchScraper.getFormat();
-    const episodes = await this.aniwatchScraper.getEpisodesList();
-    const title = await this.aniwatchScraper.getTitle();
+    const episodes = await this.aniwatchScraper.getCurrentAnimeEpisodesList();
+    const format = await this.aniwatchScraper.getCurrentAnimeFormat();
+    const title = await this.aniwatchScraper.getCurrentAnimeTitle();
 
     const progressLogger = this.animeProgressLoggerFactory.create({
-      animeName: title,
       episodesCount: episodes.length,
+      animeName: title,
       format: format,
     });
 
@@ -39,8 +38,6 @@ export class AnimeService {
     } else {
       await this.downloadSeries(episodes, basePath);
     }
-
-    await this.aniwatchScraper.closeBrowser();
 
     progressLogger.onComplete();
   }

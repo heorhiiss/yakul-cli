@@ -1,0 +1,17 @@
+{
+  "error.UnknownCommandError": "Unknown command.",
+  "error.ValidationError": "Invalid input.",
+  "error.VideoDownloadError": "Video download failed.",
+  "error.ParsingError": "Parsing failed.",
+  "error.SubtitleDownloadError": "Subtitle download failed.",
+  "error.FileSystemError": "File system error.",
+  "error.TranslationError": "Translation error for key {key}.",
+  "error.ParameterValidationError": "Parameter validation failed.",
+  "error.PageNotOpenedError": "Failed to open the page.",
+  "error.ScraperNavigationError": "Navigation error during scraping.",
+  "error.ScraperDataExtractionError": "Failed to extract data from the page.",
+  "error.ScraperTimeoutError": "Scraping operation timed out.",
+  "error.ScraperElementNotFoundError": "Required element not found on the page.",
+  "error.ScraperPageNotFoundError": "The requested page was not found.",
+  "error.PlaylistParsingError": "Failed to parse the playlist."
+}
