@@ -9,11 +9,12 @@ import { inject } from "inversify";
 import { Config } from "../../config";
 import { VideoDownloadError } from "./video-downloader.errors";
 import { CleanupService } from "../cleanup-service/cleanup-service";
+import { DownloadConfirmationError } from "../../shared/errors/errors";
 
 interface VideoDownloaderOptions {
-  playlistFileUrl: string;
   outputPath: string;
-  onProgress: (progress: number) => void;
+  playlistFileUrl: string;
+  onProgress: (progressObject: { percents: number; bytes: number }) => void;
 }
 
 class Ffmpeg {
@@ -51,16 +52,18 @@ class Ffmpeg {
 }
 
 export class VideoDownloader {
-  progress: number = 0;
+  progress = 0;
+  downloadedBytes = 0;
+  tempFullFileName = "full.ts";
 
   constructor(@inject(Config) private config: Config, @inject(CleanupService) private cleanupService: CleanupService) {}
 
   async download(options: VideoDownloaderOptions) {
     const tempDir = path.join(this.config.tempSegmentsDir, btoa(options.outputPath));
-    const fullTsPath = path.join(tempDir, "full.ts");
+    const fullTsPath = path.join(tempDir, this.tempFullFileName);
 
     try {
-      const playlistContent = await PlaylistQuery.fetch({ url: options.playlistFileUrl });
+      const playlistContent = await this.fetchPlaylistContent(options.playlistFileUrl);
       const parser = new Parser();
 
       parser.push(playlistContent);
@@ -89,6 +92,10 @@ export class VideoDownloader {
     }
   }
 
+  private async fetchPlaylistContent(playlistFileUrl: string) {
+    return retryWrapper(() => PlaylistQuery.fetch({ url: playlistFileUrl }));
+  }
+
   private async muxVideo(inputPath: string, outputPath: string): Promise<void> {
     try {
       await Ffmpeg.mux({ copyAudio: true, inputPath, outputPath });
@@ -106,7 +113,7 @@ export class VideoDownloader {
     segments: { uri: string }[];
     playlistUrl: string;
     tempDir: string;
-    onProgress: (progress: number) => void;
+    onProgress: (progressObject: { bytes: number; percents: number }) => void;
   }): Promise<string[]> {
     const tsFiles: string[] = [];
 
@@ -122,15 +129,18 @@ export class VideoDownloader {
 
       tsFiles.push(tsPath);
 
+      this.downloadedBytes += cleanBuf.length;
+
       const progress = Math.round(((i + 1) / segments.length) * 100);
+
       if (progress !== this.progress) {
-        onProgress(progress);
+        onProgress({ percents: progress, bytes: this.downloadedBytes });
         this.progress = progress;
       }
     }
 
     if (tsFiles.length !== segments.length) {
-      throw new Error("Not all segments were downloaded");
+      throw new DownloadConfirmationError();
     }
 
     return tsFiles;
@@ -143,15 +153,10 @@ export class VideoDownloader {
       const chunk = await fs.readFile(ts);
       await fs.appendFile(outputPath, chunk);
     }
-
-    const { size } = await fs.stat(outputPath);
-    if (size === 0) {
-      throw new Error("Concatenated TS file is empty");
-    }
   }
 
   private async fetchSegment(url: string) {
-    return retryWrapper(async () => {
+    return await retryWrapper(async () => {
       const response = await PlaylistQuery.fetch({ url, returnBuffer: true });
       return Buffer.from(response);
     });
@@ -166,17 +171,17 @@ export class VideoDownloader {
     const exists = await fs.pathExists(outputPath);
 
     if (!exists) {
-      throw new Error("Output file was not created");
+      throw new DownloadConfirmationError();
     }
 
     const { size } = await fs.stat(outputPath);
 
     if (size === 0) {
-      throw new Error("Output file is empty");
+      throw new DownloadConfirmationError();
     }
 
     if (size < 1024 * 500) {
-      throw new Error("Output file is too small to be valid");
+      throw new DownloadConfirmationError();
     }
   }
 
@@ -186,7 +191,7 @@ export class VideoDownloader {
     const duration = metadata.format?.duration ?? 0;
 
     if (duration < 20) {
-      throw new Error("Video duration too short");
+      throw new DownloadConfirmationError();
     }
   }
 

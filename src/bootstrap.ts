@@ -7,8 +7,9 @@ export class Bootstrap {
   static async initialize(...args: string[]): Promise<void> {
     const shutdownManager = container.get(ShutdownManager);
     const commandRouter = container.get(CommandRouter);
+    const globalErrorHandler = container.get(GlobalErrorHandler);
 
-    const exitCode = await GlobalErrorHandler.wrap(async () => {
+    const exitCode = await globalErrorHandler.wrap(async () => {
       // For now there is only one command, despite at the beginning I planned to have multiple commands.
       // So for now we will hardcode the command name as "download", without getting rid of commands logic.
       const commandName = "download";

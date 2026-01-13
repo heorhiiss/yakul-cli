@@ -3,12 +3,12 @@ import { ErrorMetadata } from "../shared/types";
 
 export class ScraperError extends CustomError {}
 
-export class PageNotOpenedError extends ScraperError {
-  static errorName = "PageNotOpenedError";
-  static errorMessage = `error.${PageNotOpenedError.errorName}`;
+export class ScraperPageNotOpenedError extends ScraperError {
+  static errorName = "ScraperPageNotOpenedError";
+  static errorMessage = `error.${ScraperPageNotOpenedError.errorName}`;
 
   constructor(metadata?: ErrorMetadata) {
-    super({ ...metadata, message: metadata?.message ?? PageNotOpenedError.errorMessage });
+    super({ ...metadata, message: metadata?.message ?? ScraperPageNotOpenedError.errorMessage });
   }
 }
 

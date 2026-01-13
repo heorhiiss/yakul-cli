@@ -1,6 +1,6 @@
 import { container } from "../../container";
 import { Config } from "../../config";
-import { CustomError } from "../errors/errors";
+import { ActionTimeoutError, CustomError } from "../errors/errors";
 import { ErrorMetadata } from "../types";
 
 const config = container.get(Config);
@@ -11,6 +11,7 @@ export async function retryWithTimeout<T>(
   action: () => Promise<T>,
   options: {
     error: new (metadata?: ErrorMetadata) => CustomError;
+    errorMessage?: string;
     timeoutMs?: number;
   }
 ): Promise<T> {
@@ -20,29 +21,26 @@ export async function retryWithTimeout<T>(
 
   for (let attempt = 1; attempt <= RETRIES_LIMIT; attempt++) {
     try {
-      return await runWithTimeout(action, timeoutMs);
+      return await new Promise<T>((resolve, reject) => {
+        const timeoutId = setTimeout(() => {
+          console.log("ERROR", options.errorMessage);
+          reject(new ActionTimeoutError());
+        }, timeoutMs);
+
+        action()
+          .then(resolve)
+          .catch(reject)
+          .finally(() => clearTimeout(timeoutId));
+      });
     } catch (error) {
       lastError = error;
 
       if (attempt === RETRIES_LIMIT) {
-        throw new options.error({ original: error });
+        throw new options.error({ original: error, message: options.errorMessage });
       }
     }
   }
 
   // unreachable, but keeps TS happy
-  throw new options.error({ original: lastError });
-}
-
-function runWithTimeout<T>(action: () => Promise<T>, timeoutMs: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timeoutId = setTimeout(() => {
-      reject(new Error("Action timeout"));
-    }, timeoutMs);
-
-    action()
-      .then(resolve)
-      .catch(reject)
-      .finally(() => clearTimeout(timeoutId));
-  });
+  throw new Error();
 }

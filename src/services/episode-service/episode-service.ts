@@ -6,8 +6,11 @@ import { AniwatchScraper } from "../../scrapers/aniwatch-scraper/aniwatch-scrape
 
 import path from "path";
 import { EpisodeProgressLoggerFactory } from "../episode-progress-logger";
-import { PlaylistParser } from "../playlist-parser/playlist-parser";
+import { PlaylistService } from "../playlist-service/playlist-service";
 import sanitizePath from "../../shared/utils/sanitize-path";
+import { retryWrapper } from "../../shared/utils/retry-wrapper";
+import { DownloadStatsService, EpisodeStats } from "../download-stats-service/download-stats-service";
+import { DownloadProgressLogger } from "../anime-progress-logger";
 
 interface DownloadOptions {
   episodeId: string;
@@ -15,34 +18,43 @@ interface DownloadOptions {
   fileName: string;
 }
 
-interface Metadata {
-  title?: string;
-  show?: string;
-  episodeNumber?: string;
-  year?: string;
-}
-
 export class EpisodeService {
   constructor(
-    @inject(PlaylistParser) private playlistParser: PlaylistParser,
+    @inject(PlaylistService) private playlistService: PlaylistService,
     @inject(AniwatchScraper) private aniwatchScraper: AniwatchScraper,
     @inject(VideoDownloader) private videoDownloader: VideoDownloader,
     @inject(SubtitleDownloader) private subtitleDownloader: SubtitleDownloader,
-    @inject(EpisodeProgressLoggerFactory) private progressFactory: EpisodeProgressLoggerFactory
+    @inject(EpisodeStats) private episodeStats: EpisodeStats,
+    @inject(DownloadStatsService) private downloadStatsService: DownloadStatsService
   ) {}
 
   async download(options: DownloadOptions): Promise<void> {
+    this.episodeStats.markStarted();
+    this.downloadStatsService.addEpisode(this.episodeStats);
+
+    DownloadProgressLogger.logEpisodeDownloadStatus({
+      status: "scraping",
+      title: options.fileName,
+    });
+
     const sources = await this.aniwatchScraper.getCurrentAnimeEpisodeSources(options.episodeId);
 
-    const preferredSourceUrl = await this.playlistParser.parse(sources.masterPlaylistUrl);
+    // For now quality argument is not implemented, so we always take the best quality
+    const source = await this.playlistService.getPlaylistSource(sources.masterPlaylistUrl, "best");
 
     const sanitizedTitle = sanitizePath(options.fileName);
 
     const resultVideoFilePath = path.join(options.basePath, `${sanitizedTitle}.mp4`);
 
-    const progressLogger = this.progressFactory.create(options.fileName);
-
-    progressLogger.onStart();
+    DownloadProgressLogger.logEpisodeDownloadStatus({
+      status: "downloading",
+      title: options.fileName,
+      quality: source.quality,
+      progressPercent: this.episodeStats.currentProgress,
+      speedBytesPerSec: this.episodeStats.getAverageDownloadSpeed()!,
+      etaMs: this.episodeStats.getEstimatedDownloadRemainingTime()!,
+      elapsedMs: this.episodeStats.getElapsedTimeSinceDownloadStart(),
+    });
 
     await this.subtitleDownloader.download({
       folderPath: options.basePath,
@@ -50,13 +62,24 @@ export class EpisodeService {
       title: sanitizedTitle,
     });
 
+    this.episodeStats.markDownloadStarted();
+
     await this.videoDownloader.download({
-      playlistFileUrl: preferredSourceUrl,
+      playlistFileUrl: source.url,
       outputPath: resultVideoFilePath,
-      onProgress: progressLogger.onProgress.bind(progressLogger),
+      onProgress: (progress) => {
+        this.episodeStats.setDownloadProgress(progress);
+      },
     });
 
-    progressLogger.onComplete();
+    this.episodeStats.markDownloadFinished();
+    this.episodeStats.markFinished();
+
+    DownloadProgressLogger.logEpisodeDownloadStatus({
+      status: "completed",
+      title: options.fileName,
+      elapsedMs: this.episodeStats.getElapsedTimeSinceDownloadStart(),
+    });
   }
 }
 

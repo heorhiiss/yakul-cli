@@ -1,13 +1,21 @@
 import { EpisodeData } from "../../shared/types";
 import { BaseScraper } from "../base-scraper";
 import { container } from "../../container";
-import { retryWrapper } from "../../shared/utils/retry-wrapper";
-import { ScraperDataExtractionError, ScraperNavigationError } from "../scrapers.errors";
+import { ScraperDataExtractionError, ScraperNavigationError, ScraperPageNotFoundError } from "../scrapers.errors";
 import { retryWithTimeout } from "../../shared/utils/retry-and-timeout-wrapper";
+import { parseAniwatchUrl } from "../../shared/utils/parse-aniwatch-url";
 
 export class AniwatchScraper extends BaseScraper {
   constructor() {
     super();
+  }
+
+  protected getCurrentAnimeId() {
+    return parseAniwatchUrl(this.getCurrentUrl()!).animeId!;
+  }
+
+  protected getCurrentEpisodeId() {
+    return parseAniwatchUrl(this.getCurrentUrl()!).episode?.toString()!;
   }
 
   async navigateToAnime(id: string): Promise<void> {
@@ -15,12 +23,17 @@ export class AniwatchScraper extends BaseScraper {
 
     await retryWithTimeout(
       async () => {
-        await retryWrapper(() => this.navigate(url));
+        await this.navigate(url);
+
+        if ((await this.getPageContent()).includes("404 Error")) {
+          throw new ScraperPageNotFoundError();
+        }
 
         await this.getCurrentAnimeTitle();
       },
       {
         error: ScraperNavigationError,
+        errorMessage: "error.message.navigation_failed",
       }
     );
   }
@@ -34,6 +47,7 @@ export class AniwatchScraper extends BaseScraper {
       },
       {
         error: ScraperDataExtractionError,
+        errorMessage: "error.message.title_extraction_failed",
       }
     );
   }
@@ -64,7 +78,7 @@ export class AniwatchScraper extends BaseScraper {
 
         return data;
       },
-      { error: ScraperDataExtractionError }
+      { error: ScraperDataExtractionError, errorMessage: "error.message.episodes_list_extraction_failed" }
     );
   }
 
@@ -75,13 +89,13 @@ export class AniwatchScraper extends BaseScraper {
 
         return new Promise<{ masterPlaylistUrl: string; subtitleUrls: string[] }>(async (resolve, reject) => {
           const onRequest = (request: any) => {
-            const url = request.url();
+            const url: string = request.url();
 
-            if (url.includes(".vtt") && !url.includes("sprite")) {
+            if (url.endsWith(".vtt") && !url.includes("sprite")) {
               subtitles.push(url);
             }
 
-            if (url.includes("master.m3u8")) {
+            if (url.endsWith("master.m3u8")) {
               this.removeListener("request", onRequest);
               resolve({ masterPlaylistUrl: url, subtitleUrls: subtitles });
             }
@@ -93,12 +107,15 @@ export class AniwatchScraper extends BaseScraper {
             await this.navigateToEpisode(episodeId);
           } catch (e) {
             this.removeListener("request", onRequest);
+
             reject(e);
           }
         });
       },
       {
         error: ScraperDataExtractionError,
+        errorMessage: "error.message.sources_extraction_failed",
+        timeoutMs: 25000,
       }
     );
   }
@@ -112,23 +129,19 @@ export class AniwatchScraper extends BaseScraper {
       },
       {
         error: ScraperDataExtractionError,
+        errorMessage: "error.message.format_extraction_failed",
       }
     );
   }
 
   private async navigateToEpisode(episodeId: string): Promise<void> {
-    await retryWithTimeout(
-      async () => {
-        const episodeLink = `/watch/${this.getCurrentAnimeId()}?ep=${episodeId}`;
+    // const episodeLink = `/watch/${this.getCurrentAnimeId()}?ep=${episodeId}`;
 
-        const episodeAnchor = await this.getPageElement(`a[href*="${episodeLink}"]`);
+    // const episodeAnchor = await this.getPageElement(`a[href*="${episodeLink}"]`);
 
-        episodeAnchor?.click();
-      },
-      {
-        error: ScraperNavigationError,
-      }
-    );
+    await this.navigateToAnime(`${this.getCurrentAnimeId()}?ep=${episodeId}`);
+
+    // episodeAnchor.click();
   }
 }
 

@@ -1,4 +1,5 @@
 {
+  "error.UnknownError": "Unknown error. Please try again later.",
   "error.UnknownCommandError": "Unknown command.",
   "error.ValidationError": "Invalid input.",
   "error.VideoDownloadError": "Video download failed.",
@@ -7,11 +8,18 @@
   "error.FileSystemError": "File system error.",
   "error.TranslationError": "Translation error for key {key}.",
   "error.ParameterValidationError": "Parameter validation failed.",
-  "error.PageNotOpenedError": "Failed to open the page.",
+  "error.ScraperPageNotOpenedError": "Failed to open the page.",
   "error.ScraperNavigationError": "Navigation error during scraping.",
   "error.ScraperDataExtractionError": "Failed to extract data from the page.",
   "error.ScraperTimeoutError": "Scraping operation timed out.",
   "error.ScraperElementNotFoundError": "Required element not found on the page.",
   "error.ScraperPageNotFoundError": "The requested page was not found.",
-  "error.PlaylistParsingError": "Failed to parse the playlist."
+  "error.PlaylistParsingError": "Failed to parse the playlist.",
+  "error.ActionTimeoutError": "Action took longer then expected",
+  "error.DownloadConfirmationError": "Download confirmtion failed",
+  "error.message.navigation_failed": "Failed to navigate to anime page",
+  "error.message.title_extraction_failed": "Failed to extract anime title",
+  "error.message.episodes_list_extraction_failed": "Failed to extract anime episodes list",
+  "error.message.sources_extraction_failed": "Failed to extract anime sources",
+  "error.message.format_extraction_failed": "Failed to extract anime format"
 }

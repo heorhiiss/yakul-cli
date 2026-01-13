@@ -24,3 +24,21 @@ export class ParameterValidationError extends CustomError {
     super({ ...metadata, message: metadata?.message ?? ParameterValidationError.errorMessage });
   }
 }
+
+export class ActionTimeoutError extends CustomError {
+  static errorName = "ActionTimeoutError";
+  static errorMessage = `error.${ActionTimeoutError.errorName}`;
+
+  constructor(metadata?: ErrorMetadata) {
+    super({ ...metadata, message: metadata?.message ?? ActionTimeoutError.errorMessage });
+  }
+}
+
+export class DownloadConfirmationError extends CustomError {
+  static errorName = "DownloadConfirmationError";
+  static errorMessage = `error.${DownloadConfirmationError.errorName}`;
+
+  constructor(metadata?: ErrorMetadata) {
+    super({ ...metadata, message: metadata?.message ?? DownloadConfirmationError.errorMessage });
+  }
+}

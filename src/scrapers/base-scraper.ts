@@ -3,8 +3,7 @@ import puppeteer from "puppeteer-extra";
 import StealthPlugin from "puppeteer-extra-plugin-stealth";
 import { container } from "../container";
 import { ShutdownManager } from "../core/shutdown-manager/shutdown-manager";
-import { ScraperPageNotFoundError, PageNotOpenedError, ScraperElementNotFoundError } from "./scrapers.errors";
-import { parseAniwatchUrl } from "../shared/utils/parse-aniwatch-url";
+import { ScraperPageNotOpenedError, ScraperElementNotFoundError } from "./scrapers.errors";
 
 puppeteer.use(StealthPlugin());
 
@@ -23,7 +22,7 @@ class BrowserSession {
 
   getPage(): Page {
     if (!this.page) {
-      throw new PageNotOpenedError();
+      throw new ScraperPageNotOpenedError();
     }
 
     return this.page;
@@ -59,10 +58,6 @@ class BrowserSession {
 
     this.currentUrl = url;
     await this.page.goto(url, { waitUntil: "domcontentloaded" });
-
-    if ((await this.getPageContent()).includes("404 Error")) {
-      throw new ScraperPageNotFoundError();
-    }
   }
 
   async close(): Promise<void> {
@@ -97,13 +92,9 @@ export abstract class BaseScraper {
     return this.session.close();
   }
 
-  protected getCurrentAnimeId() {
-    return parseAniwatchUrl(this.getCurrentUrl()!).animeId;
-  }
+  protected abstract getCurrentAnimeId(): string;
 
-  protected getCurrentEpisodeId() {
-    return parseAniwatchUrl(this.getCurrentUrl()!).episode;
-  }
+  protected abstract getCurrentEpisodeId(): string;
 
   protected getCurrentUrl() {
     return this.session.getCurrentUrl();
@@ -132,11 +123,23 @@ export abstract class BaseScraper {
   }
 
   protected async getPageElement(selector: string) {
-    return this.session.getPageElement(selector);
+    const el = await this.session.getPageElement(selector);
+
+    if (!el) {
+      throw new ScraperElementNotFoundError();
+    }
+
+    return el;
   }
 
   protected async getPageElements(selector: string) {
-    return this.session.getPageElements(selector);
+    const els = await this.session.getPageElements(selector);
+
+    if (!els.length) {
+      throw new ScraperElementNotFoundError();
+    }
+
+    return els;
   }
 
   protected async navigate(url: string) {

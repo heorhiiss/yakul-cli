@@ -1,18 +1,21 @@
 import { Config } from "../../config";
 import { container } from "../../container";
+import { CustomError } from "../errors/errors";
+import { ErrorMetadata } from "../types";
 
 const config = container.get(Config);
 
 const RETRIES_LIMIT = config.retriesLimit;
 
-interface Options<TFailSilently extends boolean> {
+interface Options {
   retriesLimit?: number;
-  failSilently?: TFailSilently;
+  retryDelay?: number;
+  error?: new (metadata?: ErrorMetadata) => CustomError;
 }
 
 export const retryWrapper = async <T, TFailSilently extends boolean = false>(
   action: () => Promise<T>,
-  options: Options<TFailSilently> = {}
+  options: Options = {}
 ): Promise<TFailSilently extends true ? T | undefined : T> => {
   const retriesLimit = options.retriesLimit ?? RETRIES_LIMIT;
 
@@ -21,11 +24,11 @@ export const retryWrapper = async <T, TFailSilently extends boolean = false>(
       return await action();
     } catch (error) {
       if (attempt === retriesLimit) {
-        if (options?.failSilently) {
-          return undefined as any;
+        throw options.error ? new options.error({ original: error }) : error;
+      } else {
+        if (options.retryDelay) {
+          await new Promise((res) => setTimeout(res, options.retryDelay));
         }
-
-        throw error;
       }
     }
   }

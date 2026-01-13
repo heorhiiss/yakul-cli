@@ -7,6 +7,7 @@ import { inject } from "inversify";
 import { AnimeService } from "../../../services/anime-service/anime-service";
 import { DownloadCommandValidator } from "./download-command.validator";
 import { ParameterValidationError } from "../../../shared/errors/errors";
+import { DownloadStatsService } from "../../../services/download-stats-service/download-stats-service";
 
 @Command()
 export class DownloadCommand extends BaseCommand {
@@ -35,6 +36,7 @@ export class DownloadCommand extends BaseCommand {
   }
 
   greetUser() {
-    console.log("\nWelcome to Yakul CLI!\n");
+    console.log("");
+    console.log("Welcome to Yakul CLI!");
   }
 }

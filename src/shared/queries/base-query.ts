@@ -1,4 +1,4 @@
-import axios, { AxiosRequestConfig } from "axios";
+import axios, { AxiosError, AxiosRequestConfig } from "axios";
 import { retryWrapper } from "../utils/retry-wrapper";
 
 const headersToBypassAniwatchProtection = {
@@ -11,15 +11,23 @@ const headersToBypassAniwatchProtection = {
   "sec-ch-ua-mobile": "?0",
 };
 
+const cacheHeaders = {
+  "cache-control": "no-cache, no-store, must-revalidate",
+  pragma: "no-cache",
+  expires: "0",
+};
+
 const axiosInstance = axios.create({
   timeout: 10000,
-  headers: headersToBypassAniwatchProtection,
+  headers: { ...headersToBypassAniwatchProtection, ...cacheHeaders },
 });
 
 export abstract class BaseQuery {
   static axios = axiosInstance;
 
-  static get(url: string, options: AxiosRequestConfig) {
-    return retryWrapper(() => BaseQuery.axios.get(url, options));
+  static async get(url: string, options: AxiosRequestConfig) {
+    const result = await BaseQuery.axios.get(url, options);
+
+    return result;
   }
 }
