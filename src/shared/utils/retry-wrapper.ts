@@ -1,7 +1,7 @@
 import { Config } from "../../config";
 import { container } from "../../container";
 import { CustomError } from "../errors/errors";
-import { ErrorMetadata } from "../types";
+import { ErrorMetadata } from "../types/general";
 
 const config = container.get(Config);
 
@@ -15,7 +15,7 @@ interface Options {
 
 export const retryWrapper = async <T, TFailSilently extends boolean = false>(
   action: () => Promise<T>,
-  options: Options = {}
+  options: Options = {},
 ): Promise<TFailSilently extends true ? T | undefined : T> => {
   const retriesLimit = options.retriesLimit ?? RETRIES_LIMIT;
 

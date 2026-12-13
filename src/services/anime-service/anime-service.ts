@@ -1,26 +1,38 @@
 import "reflect-metadata";
 
 import path from "path";
-import { inject, injectable } from "inversify";
+import { inject } from "inversify";
 import { container } from "../../container";
 import { AniwatchScraper } from "../../scrapers/aniwatch-scraper/aniwatch-scraper";
 import { EpisodeService } from "../episode-service/episode-service";
 import { formatEpisodeNumber } from "../../shared/utils/format-episode-number";
-import { EpisodeData } from "../../shared/types";
-import { DownloadProgressLogger } from "../anime-progress-logger";
-import { DownloadStatsService } from "../download-stats-service/download-stats-service";
+import { EpisodeData } from "../../shared/types/general";
+import { EventEmitter } from "eventemitter3";
+import { AnimeDownloadContext } from "../anime-download-context/anime-download-context";
+import { AnimeServiceEvents } from "./anime-service.types";
+import { ProgressService } from "../progress-service/progress-service";
+import { ANIME_EVENTS } from "../../shared/constants/general";
 
-export class AnimeService {
+export class AnimeService extends EventEmitter<AnimeServiceEvents> {
   constructor(
     @inject(EpisodeService) private episodeService: EpisodeService,
     @inject(AniwatchScraper) private aniwatchScraper: AniwatchScraper,
-    @inject(DownloadStatsService) private downloadStatsService: DownloadStatsService
-  ) {}
+    @inject(AnimeDownloadContext) private animeDownloadContext: AnimeDownloadContext,
+    @inject(ProgressService) private progressService: ProgressService,
+  ) {
+    super();
+  }
 
   async download(animeId: string, downloadPath: string): Promise<void> {
-    this.downloadStatsService.markStarted();
+    this.progressService.recordAnimeProgress(animeId, ANIME_EVENTS.DOWNLOAD_INITIALIZED);
 
     const basePath = path.resolve(downloadPath);
+
+    this.animeDownloadContext.initialize(animeId);
+
+    this.animeDownloadContext.setOutputPath(basePath);
+
+    this.progressService.recordAnimeProgress(animeId, ANIME_EVENTS.SCRAPING_STARTED);
 
     await this.aniwatchScraper.navigateToAnime(animeId);
 
@@ -28,12 +40,14 @@ export class AnimeService {
     const format = await this.aniwatchScraper.getCurrentAnimeFormat();
     const title = await this.aniwatchScraper.getCurrentAnimeTitle();
 
-    DownloadProgressLogger.logDownloadStart({
-      title,
-      episodes: episodes.length,
-      quality: 720,
-      outputPath: basePath,
+    this.animeDownloadContext.setTitle(title);
+    this.animeDownloadContext.setFormat(format);
+    this.animeDownloadContext.setNumberOfEpisodes(episodes.length);
+
+    this.progressService.recordAnimeProgress(animeId, ANIME_EVENTS.SCRAPING_FINISHED, {
+      totalEpisodes: episodes.length,
     });
+    this.progressService.recordAnimeProgress(animeId, ANIME_EVENTS.DOWNLOAD_STARTED);
 
     if (format === "movie") {
       await this.downloadMovie(episodes[0], basePath);
@@ -41,16 +55,7 @@ export class AnimeService {
       await this.downloadSeries(episodes, basePath);
     }
 
-    this.downloadStatsService.markFinished();
-    DownloadProgressLogger.logDownloadComplete({
-      title,
-      episodes: episodes.length,
-      quality: 720,
-      outputPath: basePath,
-      elapsedTimeMs: 30000,
-      averageEpisodeTimeMs: 10000,
-      averageSpeedBytesPerSec: 2000000,
-    });
+    this.progressService.recordAnimeProgress(animeId, ANIME_EVENTS.DOWNLOAD_FINISHED);
   }
 
   private async downloadMovie(episodeData: EpisodeData, basePath: string) {
@@ -62,7 +67,7 @@ export class AnimeService {
   }
 
   private async downloadSeries(episodes: EpisodeData[], basePath: string) {
-    for (const ep of episodes) {
+    for (const ep of episodes.filter((ep) => ep.number === 3)) {
       const episodeFolderPath = path.join(basePath, formatEpisodeNumber(ep.number));
 
       await this.episodeService.download({

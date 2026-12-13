@@ -1,5 +1,5 @@
 import { CustomError } from "../../shared/errors/errors";
-import { ErrorMetadata } from "../../shared/types";
+import { ErrorMetadata } from "../../shared/types/general";
 
 export class PlaylistParsingError extends CustomError {
   static errorName = "PlaylistParsingError";

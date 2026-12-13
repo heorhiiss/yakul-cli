@@ -46,7 +46,7 @@ class BrowserSession {
 
   async removeListener<Key extends keyof PageEvents>(
     type: Key,
-    handler?: Handler<EventsWithWildcard<PageEvents>[Key]>
+    handler?: Handler<EventsWithWildcard<PageEvents>[Key]>,
   ) {
     if (handler) this.getPage().off(type, handler);
     else this.getPage().removeAllListeners(type);
@@ -73,7 +73,7 @@ class BrowserSession {
 
   protected launchBrowser() {
     return puppeteer.launch({
-      headless: true,
+      headless: false,
       args: ["--no-sandbox", "--incognito", "--disable-setuid-sandbox"],
     });
   }
@@ -110,14 +110,14 @@ export abstract class BaseScraper {
 
   protected async registerListener<Key extends string>(
     type: Key,
-    handler: Handler<EventsWithWildcard<PageEvents>[Key]>
+    handler: Handler<EventsWithWildcard<PageEvents>[Key]>,
   ) {
     return this.session.registerListener(type, handler);
   }
 
   protected async removeListener<Key extends keyof PageEvents>(
     type: Key,
-    handler?: Handler<EventsWithWildcard<PageEvents>[Key]>
+    handler?: Handler<EventsWithWildcard<PageEvents>[Key]>,
   ) {
     return this.session.removeListener(type, handler);
   }

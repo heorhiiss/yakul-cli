@@ -2,7 +2,6 @@
        _Maybe check bytes of subtitle files and if they are the same as downloaded, maybe do the same for videos._
 
 - [ ] Add more robust CLI in terms of parameters
-
   - Option 1: Make passing of options like in ffmpeg.
   - Option 2: Make CLI more interactive: after start, user is prompted firstly about aniwatch id, then about path of saving, etc.
 
@@ -361,8 +360,8 @@ host: [Array]
 
 HEADER
 
-  <!-- YAKUL CLI - Your Anime Download Companion
-  ------------------------------------------- -->
+<!-- YAKUL CLI - Your Anime Download
+------------------------------------------- -->
 
 <!-- DETAILS
   Movie      : Akira

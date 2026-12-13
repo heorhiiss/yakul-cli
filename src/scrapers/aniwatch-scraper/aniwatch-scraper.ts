@@ -1,4 +1,4 @@
-import { EpisodeData } from "../../shared/types";
+import { EpisodeData } from "../../shared/types/general";
 import { BaseScraper } from "../base-scraper";
 import { container } from "../../container";
 import { ScraperDataExtractionError, ScraperNavigationError, ScraperPageNotFoundError } from "../scrapers.errors";
@@ -19,7 +19,7 @@ export class AniwatchScraper extends BaseScraper {
   }
 
   async navigateToAnime(id: string): Promise<void> {
-    const url = `https://aniwatchtv.to/watch/${id}`;
+    const url = `https://aniwatch.co.at/watch/${id}`;
 
     await retryWithTimeout(
       async () => {
@@ -34,7 +34,7 @@ export class AniwatchScraper extends BaseScraper {
       {
         error: ScraperNavigationError,
         errorMessage: "error.message.navigation_failed",
-      }
+      },
     );
   }
 
@@ -48,7 +48,7 @@ export class AniwatchScraper extends BaseScraper {
       {
         error: ScraperDataExtractionError,
         errorMessage: "error.message.title_extraction_failed",
-      }
+      },
     );
   }
 
@@ -73,12 +73,12 @@ export class AniwatchScraper extends BaseScraper {
               number: index + 1,
               title: format === "tv" ? titleAttr : animeTitle!,
             };
-          })
+          }),
         );
 
         return data;
       },
-      { error: ScraperDataExtractionError, errorMessage: "error.message.episodes_list_extraction_failed" }
+      { error: ScraperDataExtractionError, errorMessage: "error.message.episodes_list_extraction_failed" },
     );
   }
 
@@ -116,7 +116,7 @@ export class AniwatchScraper extends BaseScraper {
         error: ScraperDataExtractionError,
         errorMessage: "error.message.sources_extraction_failed",
         timeoutMs: 25000,
-      }
+      },
     );
   }
 
@@ -130,7 +130,7 @@ export class AniwatchScraper extends BaseScraper {
       {
         error: ScraperDataExtractionError,
         errorMessage: "error.message.format_extraction_failed",
-      }
+      },
     );
   }
 

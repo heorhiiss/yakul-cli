@@ -1,9 +1,9 @@
 import { container } from "../../container";
 
 export class ShutdownManager {
-  private shutdownCallbacks: Array<() => Promise<void>> = [];
+  private shutdownCallbacks: Array<() => Promise<void> | void> = [];
 
-  registerShutdownCallback(callback: () => Promise<void>) {
+  registerShutdownCallback(callback: () => Promise<void> | void) {
     this.shutdownCallbacks.push(callback);
   }
 

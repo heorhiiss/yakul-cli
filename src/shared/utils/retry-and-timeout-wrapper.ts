@@ -1,7 +1,7 @@
 import { container } from "../../container";
 import { Config } from "../../config";
 import { ActionTimeoutError, CustomError } from "../errors/errors";
-import { ErrorMetadata } from "../types";
+import { ErrorMetadata } from "../types/general";
 
 const config = container.get(Config);
 
@@ -13,7 +13,7 @@ export async function retryWithTimeout<T>(
     error: new (metadata?: ErrorMetadata) => CustomError;
     errorMessage?: string;
     timeoutMs?: number;
-  }
+  },
 ): Promise<T> {
   const timeoutMs = options.timeoutMs ?? config.actionTimeout;
 
@@ -23,7 +23,6 @@ export async function retryWithTimeout<T>(
     try {
       return await new Promise<T>((resolve, reject) => {
         const timeoutId = setTimeout(() => {
-          console.log("ERROR", options.errorMessage);
           reject(new ActionTimeoutError());
         }, timeoutMs);
 

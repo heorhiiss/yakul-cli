@@ -66,6 +66,7 @@ export class PlaylistService {
 
       if (result.resolution) {
         const match = result.resolution.match(/x(\d+)$/);
+
         if (match) {
           result.quality = Number(match[1]);
         }

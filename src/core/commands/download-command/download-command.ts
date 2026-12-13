@@ -7,7 +7,8 @@ import { inject } from "inversify";
 import { AnimeService } from "../../../services/anime-service/anime-service";
 import { DownloadCommandValidator } from "./download-command.validator";
 import { ParameterValidationError } from "../../../shared/errors/errors";
-import { DownloadStatsService } from "../../../services/download-stats-service/download-stats-service";
+import { GeneralLogger } from "../../../services/general-logger/general-logger";
+import { DownloadLogger } from "../../../services/download-logger/dowload-logger";
 
 @Command()
 export class DownloadCommand extends BaseCommand {
@@ -15,7 +16,11 @@ export class DownloadCommand extends BaseCommand {
   usage = "yakul <animeAniwatchId> <downloadPath>";
   description = "Download anime episodes. Takes two arguments: animeAniwatchId and downloadPath.";
 
-  constructor(@inject(AnimeService) private animeService: AnimeService) {
+  constructor(
+    @inject(AnimeService) private animeService: AnimeService,
+    @inject(DownloadLogger) private downloadLogger: DownloadLogger,
+    @inject(GeneralLogger) private generalLogger: GeneralLogger,
+  ) {
     super();
   }
 
@@ -32,11 +37,12 @@ export class DownloadCommand extends BaseCommand {
   }
 
   async execute(args: string[]): Promise<void> {
+    this.downloadLogger.initialize();
+
     await this.animeService.download(args[0], path.resolve(args[1]));
   }
 
   greetUser() {
-    console.log("");
-    console.log("Welcome to Yakul CLI!");
+    this.generalLogger.logGreeting();
   }
 }

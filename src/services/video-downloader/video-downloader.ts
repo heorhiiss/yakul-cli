@@ -14,7 +14,9 @@ import { DownloadConfirmationError } from "../../shared/errors/errors";
 interface VideoDownloaderOptions {
   outputPath: string;
   playlistFileUrl: string;
-  onProgress: (progressObject: { percents: number; bytes: number }) => void;
+  onDowloadProgress: (progressObject: { percents: number; bytes: number }) => void;
+  onDownloadCompleted: () => void;
+  onFormattingCompleted: () => void;
 }
 
 class Ffmpeg {
@@ -56,7 +58,10 @@ export class VideoDownloader {
   downloadedBytes = 0;
   tempFullFileName = "full.ts";
 
-  constructor(@inject(Config) private config: Config, @inject(CleanupService) private cleanupService: CleanupService) {}
+  constructor(
+    @inject(Config) private config: Config,
+    @inject(CleanupService) private cleanupService: CleanupService,
+  ) {}
 
   async download(options: VideoDownloaderOptions) {
     const tempDir = path.join(this.config.tempSegmentsDir, btoa(options.outputPath));
@@ -77,14 +82,18 @@ export class VideoDownloader {
         segments,
         tempDir,
         playlistUrl: options.playlistFileUrl,
-        onProgress: options.onProgress,
+        onProgress: options.onDowloadProgress,
       });
+
+      options.onDownloadCompleted();
 
       await this.concatTsFiles(tsFiles, fullTsPath);
 
       await this.muxVideo(fullTsPath, options.outputPath);
 
       await this.confirmDownload(options.outputPath);
+
+      options.onFormattingCompleted();
     } catch (e) {
       throw new VideoDownloadError({ original: e });
     } finally {

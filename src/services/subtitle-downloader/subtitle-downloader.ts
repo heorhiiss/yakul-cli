@@ -21,13 +21,15 @@ export class SubtitleDownloader {
 
         for (const url of options.urls) {
           const subtitles = await SubtitlesQuery.fetch({ url });
+
           const lang = franc(subtitles);
           const filePath = path.join(options.folderPath, `${options.title}.${lang}.vtt`);
           await fs.writeFile(filePath, subtitles);
+
           await this.confirmDownload(filePath);
         }
       },
-      { error: SubtitleDownloadError }
+      { error: SubtitleDownloadError },
     );
   }
 

@@ -1,6 +1,6 @@
 import { container } from "../../container";
 import { TranslationService, TranslationKey } from "../../services/translation-service/translation-service";
-import { ErrorMetadata } from "../types";
+import { ErrorMetadata } from "../types/general";
 
 export abstract class CustomError extends Error {
   original: unknown | null = null;
